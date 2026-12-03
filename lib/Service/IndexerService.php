@@ -1050,10 +1050,21 @@ class IndexerService
         \rex::setProperty('article_id', $article->getId());
         \rex::setProperty('clang', $clangId);
 
+        // Im Cronjob (CLI) gibt es kein Request-Objekt - Module, die rex::getRequest() nutzen,
+        // brachen dort mit "The request object is not available in cli" ab und der Artikel fehlte
+        // im Index. Für die Dauer des Renderns einen GET-Request auf die Artikel-URL bereitstellen.
+        $syntheticRequest = null === \rex::getProperty('request');
+        if ($syntheticRequest) {
+            \rex::setProperty('request', \Symfony\Component\HttpFoundation\Request::create(\rex_getUrl($article->getId(), $clangId)));
+        }
+
         try {
             $content = new \rex_article_content($article->getId(), $clangId);
             $text = $content->getArticle();
         } finally {
+            if ($syntheticRequest) {
+                \rex::removeProperty('request');
+            }
             // Restore Environment
             if ($isBackend) {
                 \rex::setProperty('redaxo', true);

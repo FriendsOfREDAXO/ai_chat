@@ -383,7 +383,7 @@ class OpenAiCompatibleService implements AiServiceInterface
             },
         ]);
 
-        $json = json_encode($data);
+        $json = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
         if ($json === false) {
             throw new \Exception('JSON encoding failed: ' . json_last_error_msg());
         }
@@ -462,7 +462,7 @@ class OpenAiCompatibleService implements AiServiceInterface
 
         if ($method === 'POST') {
             curl_setopt($ch, CURLOPT_POST, true);
-            $json = json_encode($data);
+            $json = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
             if ($json === false) {
                 throw new \Exception("JSON encoding failed: " . json_last_error_msg());
             }

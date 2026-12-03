@@ -324,7 +324,11 @@ class ChatQueryService
         // Schluss - boot.php prueft das zwar bereits, verhindert damit aber nur die
         // Widget-Injektion ins Markup, nicht den direkten Aufruf dieses Endpunkts.
         if ($scope === 'frontend') {
-            if ($ipGateConfigured && !$ipAllowed && null === self::getAuthenticatedBackendUser()) {
+            // Bots, Crawler und gesperrte IPs/User-Agents (BotGuard): stille Leerantwort wie beim
+            // IP-Testmodus - keine KI-Anfrage, keine Suche, kein Statistik-Eintrag.
+            $blockedClient = null === self::getAuthenticatedBackendUser() && !$ipTestModeActive
+                && BotGuard::isBlocked(rex_server('REMOTE_ADDR', 'string', ''), rex_server('HTTP_USER_AGENT', 'string', ''));
+            if ($blockedClient || ($ipGateConfigured && !$ipAllowed && null === self::getAuthenticatedBackendUser())) {
                 if ($mode === 'search') {
                     return [
                         'mode' => 'search',
@@ -3001,6 +3005,17 @@ class ChatQueryService
         $count = (int) $sql->getValue('count');
 
         if ($count >= $limit) {
+            throw new \Exception('Zu viele Anfragen. Bitte warten Sie einen Moment.');
+        }
+
+        // Zusätzlich je IP über alle Sessions: Clients ohne Cookies (Bots, Skripte) bekommen bei jeder
+        // Anfrage eine neue Session und würden die Grenze oben sonst nie erreichen. Großzügiger
+        // (3-fach), damit mehrere Besucher hinter einer gemeinsamen IP (Büro, Mobilfunk) nicht stören.
+        $sql->setQuery(
+            'SELECT COUNT(*) as count FROM ' . $table . ' WHERE ip = ? AND created_at >= ? AND session_id ' . ('search' === $bucket ? 'LIKE' : 'NOT LIKE') . ' ?',
+            [$ip, $oneMinuteAgo, '%|search'],
+        );
+        if ((int) $sql->getValue('count') >= $limit * 3) {
             throw new \Exception('Zu viele Anfragen. Bitte warten Sie einen Moment.');
         }
 
