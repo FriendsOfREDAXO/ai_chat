@@ -1,5 +1,5 @@
 package: ai_chat
-version: '2.9.0'
+version: '2.10.0'
 author: 'KLXM Crossmedia GmbH'
 supportpage: https://github.com/FriendsOfRedaxo/ai_chat
 
@@ -57,6 +57,8 @@ default_config:
     chunk_overlap: 200
     cache_similarity: '0.95'
     cache_candidate_limit: 150
+    cache_ttl_days: 14
+    embedding_query_instruction: auto
     stream_enabled: false
     stats_logging_enabled: true
     live_reindex_enabled: true

@@ -252,7 +252,7 @@ class OpenAiCompatibleService implements AiServiceInterface
      */
     public function buildInstructionText(?string $answerLanguageOverride = null): string
     {
-        return "ANWEISUNG:\n1. Beantworte die Frage ausschließlich basierend auf dem oben genannten Kontext.\n2. " . PromptBuilder::notFoundInstruction() . "\n3. " . PromptBuilder::answerLanguageInstruction($answerLanguageOverride) . "\n4. " . PromptBuilder::markdownFormattingInstruction() . "\n5. Schreibe nie „Kontext“, „Dokument“, „bereitgestellte Informationen“ o. Ä. – der Leser kennt nur die Website." . PromptBuilder::abuseFlagInstruction();
+        return "ANWEISUNG:\n1. Beantworte die Frage ausschließlich basierend auf dem oben genannten Kontext.\n2. " . PromptBuilder::notFoundInstruction() . "\n3. " . PromptBuilder::answerLanguageInstruction($answerLanguageOverride) . "\n4. " . PromptBuilder::markdownFormattingInstruction() . "\n5. Schreibe nie „Kontext“, „Dokument“, Dokument-Nummern, „bereitgestellte Informationen“ o. Ä. – der Leser kennt nur die Website. Den Titel einer Seite darfst du nennen." . PromptBuilder::abuseFlagInstruction();
     }
 
     /**
@@ -267,7 +267,9 @@ class OpenAiCompatibleService implements AiServiceInterface
         $contextText .= "--------------------------------------------------\n";
         foreach ($context as $i => $item) {
             $bracket = PromptBuilder::formatSourceLabelBracket($item);
-            $header = 'DOKUMENT ' . ($i + 1) . ('' !== $bracket ? ' ' . $bracket : '') . ':';
+            $title = PromptBuilder::formatSourceTitle($item);
+            // Ohne Nummer: Modelle zitierten sonst „laut Dokument 3“
+            $header = 'ABSCHNITT' . ('' !== $title ? ' aus ' . $title : '') . ('' !== $bracket ? ' ' . $bracket : '') . ':';
             $contextText .= $header . "\n" . $item['content'] . "\n";
             $contextText .= "--------------------------------------------------\n";
         }

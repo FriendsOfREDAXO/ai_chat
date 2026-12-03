@@ -206,6 +206,10 @@ Jedes Profil trägt seine sichtbarkeits-, verhaltens- und darstellungsbezogenen 
 
 **Nach jeder Chunking-/Kontext-Anreicherungs-Änderung neu indexieren.** Chunk-Größe, Kategorie-Pfad, Metainfo-Felder und JSON-LD-Auswertung wirken sich nur auf das Embedding aus – eine Änderung wirkt deshalb ausschließlich auf Inhalte, die *danach* (neu) indexiert werden, nie rückwirkend auf bereits gespeicherte Chunks.
 
+**Aktuelle Embedding-Modelle brauchen eine Anfrage-Anweisung.** Qwen3-Embedding, multilingual-e5, nomic-embed-text und mxbai-embed-large sind asymmetrisch trainiert: Suchanfragen bekommen eine Anweisung oder ein Präfix, Inhalte nicht. Ohne sie landen kurze Fragen oft bei Seiten, die nur ähnliche Fragen auflisten (z. B. eine Such- oder FAQ-Übersicht). Die Einstellung „Suchanfragen für das Embedding vorbereiten“ (Standard: automatisch) erkennt das Modell am Namen; ein Reindex ist dafür nicht nötig. Seiten, die nur Fragen oder Links auflisten, besser per YRewrite auf noindex setzen.
+
+**Viele kurze Einträge (News, Downloads, Kontakte): mehr Kontext.** Mit 5–6 Kontextabschnitten statt 3 findet die KI die passende Stelle deutlich zuverlässiger, ohne dass die Antworten länger werden. Bei YForm-Tabellen mit gleichlautenden Titeln (z. B. dasselbe Formular je Kreis) hilft „Titel-Zusatz aus Spalte“, damit Quelle und Zuordnung in der Antwort eindeutig sind.
+
 **Einen Provider-Wechsel vor dem Produktivbetrieb testen.** Unterschiedliche Embedding-Modelle liefern unterschiedliche Vektor-Dimensionen – nach einem Provider-Wechsel ist ein vollständiger Reindex zwingend nötig, ein halb migrierter Index liefert unbrauchbare Ähnlichkeitswerte.
 
 **Ein Profil, das nur eine einzelne Sitemap-Gruppe ohne Namen/Beschreibung nutzt, reicht für die meisten Websites** – benannte Gruppen, mehrere Profile und „Wissen teilen mit Profil(en)" lohnen sich vor allem bei mehrsprachigen Auftritten, klar getrennten Zielgruppen oder deutlich unterschiedlichen Themenbereichen auf derselben Website.

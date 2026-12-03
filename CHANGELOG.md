@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.10.0] - 2026-12-03
+
+### Neu
+- **Suchanfragen für das Embedding vorbereiten** (Einstellungen › Abruf, Standard: automatisch): Für Qwen3-Embedding, multilingual-e5, nomic-embed-text und mxbai-embed-large bekommen Suchanfragen die vom Modell erwartete Anweisung bzw. das Präfix. Kurze Fragen finden so die Inhalte, die sie beantworten, statt Seiten mit ähnlichen Fragen. Kein Reindex nötig.
+- **Gültigkeit gecachter Antworten** (Standard 14 Tage): Ältere Antworten werden nicht mehr ausgeliefert und beim nächsten Speichern entfernt. Fragen mit Zeitbezug (heute, nächste, aktuell, wann …) und Ein-/Zweiwort-Fragen werden nicht gecacht, auch nicht beim FAQ-Vorcaching.
+- **Titel-Zusatz aus Spalte** für YForm-Tabellen: hängt z. B. den Kreis an den Titel an („Spielbericht (Kreis Essen)“), Relationsfelder werden aufgelöst. Danach die Tabelle neu indexieren.
+- Kontextabschnitte: Auswahl „6“ im RAG-Abruf.
+
+### Verbessert
+- **Vergangene Termine** werden im Kontext als „(vorbei)“ markiert, auch Tagesangaben ohne Jahr (das Jahr kommt aus dem Stand-Datum des Eintrags). Die KI nennt sie nicht mehr als nächste Termine.
+- **Ansprechpartner-Suche**: Kontakte werden nur noch bei Fragen nach Personen oder Zuständigkeiten ergänzt und nur, wenn der Suchbegriff im Namen bzw. in der Funktion steht. Bisher landeten bei allgemeinen Fragen oft zufällige Kontakte im Kontext.
+- Kontextabschnitte ohne nennenswerten Text (nur Links oder Überschriften) werden übersprungen.
+- Die KI sieht den Titel jeder Quelle und darf ihn nennen; interne Bezeichnungen („Dokument 3“, „[Bereich: …]“) werden aus Antworten entfernt.
+- Links, die nicht im Kontext stehen, werden aus Antworten entfernt (der Linktext bleibt). Modelle haben bisher gelegentlich URLs erfunden.
+- **Suche**: zusammengeschriebene Begriffe ohne Treffer werden in zwei bekannte Wörter geteilt („kreissolingen“ → „kreis solingen“).
+- Prompt-Regeln für Zuständigkeiten, Ein-Wort-Fragen und vergangene Termine geschärft.
+
+### Hinweis
+- Beim Update wird der Antwort-Cache geleert, weil sich die Suchanfragen für das Embedding geändert haben.
+
 ## [2.9.0] - 2026-12-03
 
 ### Neu

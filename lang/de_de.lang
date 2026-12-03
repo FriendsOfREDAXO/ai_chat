@@ -227,6 +227,12 @@ ai_chat_config_title_image_metainfo_field = Metainfo-Feld für Titelbild
 ai_chat_config_title_image_metainfo_field_notice = Name des eigenen Metainfo-Felds, das den Dateinamen eines Medienpool-Bildes als Artikel-Titelbild enthält (z.B. "art_titelbild"). Wenn gesetzt, erscheint dieses Bild als Vorschau in den Suchergebnissen (Such-Fenster und paginierte Suchseite). Nur für Struktur-Inhalte (echte REDAXO-Artikel) wirksam. Leer lassen, wenn nicht benötigt. Wirkt erst nach einer erneuten Indexierung.
 ai_chat_config_retrieval_debug_log_enabled = Retrieval-Debug-Log
 ai_chat_config_retrieval_debug_log_enabled_notice = Protokolliert zu jeder Chat-Anfrage, welche Chunks mit welcher Ähnlichkeit tatsächlich in den Kontext gewandert sind (einsehbar unter Index → Retrieval-Log). Hilfreich, um nachzuvollziehen, warum eine bestimmte Seite gefunden oder nicht gefunden wurde - erzeugt aber laufend zusätzliche Datenbankzeilen (automatisch nach 7 Tagen bereinigt), daher standardmäßig aus.
+ai_chat_config_cache_ttl_days = Gültigkeit gecachter Antworten
+ai_chat_config_cache_ttl_days_notice = Ältere Antworten werden nicht mehr verwendet und beim nächsten Speichern gelöscht. Fragen mit Zeitbezug (heute, nächste, aktuell, wann …) und Ein-/Zweiwort-Fragen werden nie gecacht.
+ai_chat_config_embedding_query_instruction = Suchanfragen für das Embedding vorbereiten
+ai_chat_config_embedding_query_instruction_notice = Viele aktuelle Embedding-Modelle (Qwen3-Embedding, multilingual-e5, nomic-embed-text, mxbai-embed-large) erwarten bei Suchanfragen eine Anweisung oder ein Präfix. „Automatisch“ erkennt das Modell am Namen, bei anderen Modellen bleibt die Anfrage unverändert. Der Index muss dafür nicht neu aufgebaut werden.
+ai_chat_config_embedding_query_instruction_auto = Automatisch (empfohlen)
+ai_chat_config_embedding_query_instruction_off = Aus
 ai_chat_config_cache_similarity = Cache-Schwellwert (Ähnlichkeit)
 ai_chat_config_cache_similarity_notice = Ab welchem Ähnlichkeitswert eine gecachte Antwort wiederverwendet wird. 0.95 = Standard. 1.00 = Cache deaktiviert.
 ai_chat_config_cache_candidate_limit = Cache-Kandidatenfenster

@@ -287,16 +287,60 @@ final class YformContentProvider implements ContentProviderInterface
      */
     private function buildTitle(array $profile, object|array $data, int $recordId): string
     {
+        $title = '';
         $field = trim((string) ($profile['title_field'] ?? ''));
         if ($field !== '') {
             $value = $this->getValue($data, $field);
             $title = YformProfiles::renderValue($value, 'auto');
-            if ($title !== '') {
-                return $title;
+        }
+        if ($title === '') {
+            $title = $this->fallbackTitle($profile, $recordId);
+        }
+
+        // Zusatz in Klammern (z. B. Kreis), damit gleichnamige Einträge unterscheidbar sind
+        $suffixField = trim((string) ($profile['title_suffix_field'] ?? ''));
+        if ($suffixField !== '') {
+            $suffix = $this->displayValue($profile, $data, $suffixField);
+            if ($suffix !== '' && !str_contains(mb_strtolower($title), mb_strtolower($suffix))) {
+                $title .= ' (' . $suffix . ')';
             }
         }
 
-        return $this->fallbackTitle($profile, $recordId);
+        return $title;
+    }
+
+    /**
+     * Anzeigewert eines Feldes; bei YForm-Relationen die Bezeichnung des verknüpften Datensatzes statt der ID.
+     *
+     * @param array<string, mixed> $profile
+     * @param object|array<string, mixed> $data
+     */
+    private function displayValue(array $profile, object|array $data, string $field): string
+    {
+        $raw = $this->getValue($data, $field);
+        try {
+            $table = class_exists(\rex_yform_manager_table::class) ? \rex_yform_manager_table::get((string) ($profile['table'] ?? '')) : null;
+            $valueField = $table?->getValueField($field);
+            if (null !== $valueField && 'be_manager_relation' === $valueField->getTypeName()) {
+                $targetTable = (string) $valueField->getElement('table');
+                $targetField = (string) $valueField->getElement('field');
+                $ids = array_values(array_filter(array_map('intval', explode(',', (string) $raw))));
+                if ($ids !== [] && $targetTable !== '' && 1 === preg_match('/^[A-Za-z0-9_]+$/', $targetField) && 1 === preg_match('/^[A-Za-z0-9_]+$/', $targetTable)) {
+                    $rows = \rex_sql::factory()->getArray(
+                        'SELECT `' . $targetField . '` AS label FROM `' . $targetTable . '` WHERE id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')',
+                        $ids,
+                    );
+                    $labels = array_values(array_filter(array_map(static fn (array $r): string => trim((string) $r['label']), $rows)));
+                    if ($labels !== []) {
+                        return implode(', ', $labels);
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            // Rohwert unten
+        }
+
+        return trim(YformProfiles::renderValue($raw, 'auto'));
     }
 
     /**
