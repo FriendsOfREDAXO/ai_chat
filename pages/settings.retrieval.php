@@ -112,6 +112,7 @@ $field->setNotice($addon->i18n('config_rag_results_notice'));
 $select = $field->getSelect();
 $select->addOption('3 (Standard)', 3);
 $select->addOption('5 – mehr Kontext', 5);
+$select->addOption('6 – empfohlen bei vielen kurzen Einträgen', 6);
 $select->addOption('7', 7);
 $select->addOption('10 – maximaler Kontext', 10);
 if ($isConfigUnset($field->getValue())) {
@@ -129,6 +130,16 @@ $select->addOption('3000 – sehr große Website', 3000);
 $select->addOption('6000 – maximal', 6000);
 if ($isConfigUnset($field->getValue())) {
     $field->setValue(800);
+}
+
+$field = $form->addSelectField('embedding_query_instruction');
+$field->setLabel($tooltipLabel($addon->i18n('config_embedding_query_instruction'), 'config_embedding_query_instruction_notice'));
+$field->setNotice($addon->i18n('config_embedding_query_instruction_notice'));
+$select = $field->getSelect();
+$select->addOption($addon->i18n('config_embedding_query_instruction_auto'), 'auto');
+$select->addOption($addon->i18n('config_embedding_query_instruction_off'), 'off');
+if ($isConfigUnset($field->getValue())) {
+    $field->setValue('auto');
 }
 
 // defaultWhenUnset=false (nicht true wie sonst bei "an sich aktiven" Einstellungen ueblich):
@@ -190,6 +201,19 @@ $select->addOption('300 – breiter Vergleich', 300);
 $select->addOption('500 – maximaler Vergleich', 500);
 if ($isConfigUnset($field->getValue())) {
     $field->setValue(150);
+}
+
+$field = $form->addSelectField('cache_ttl_days');
+$field->setLabel($tooltipLabel($addon->i18n('config_cache_ttl_days'), 'config_cache_ttl_days_notice'));
+$field->setNotice($addon->i18n('config_cache_ttl_days_notice'));
+$select = $field->getSelect();
+$select->addOption('1 Tag', 1);
+$select->addOption('7 Tage', 7);
+$select->addOption('14 Tage – Standard', 14);
+$select->addOption('30 Tage', 30);
+$select->addOption('90 Tage', 90);
+if ($isConfigUnset($field->getValue())) {
+    $field->setValue(14);
 }
 
 $form->addRawField('<p class="help-block">FAQ-Vorcaching (welche Fragen vorab beantwortet/gecacht werden) ist seit Kurzem je Profil konfigurierbar - siehe AI Chat → Profile.</p>');

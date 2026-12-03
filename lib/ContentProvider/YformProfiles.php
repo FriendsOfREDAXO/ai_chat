@@ -168,6 +168,7 @@ final class YformProfiles
             'label' => $label,
             'table' => $table,
             'title_field' => trim((string) ($profile['title_field'] ?? '')),
+            'title_suffix_field' => trim((string) ($profile['title_suffix_field'] ?? '')),
             'content_field' => trim((string) ($profile['content_field'] ?? '')),
             'content_field_mode' => self::normalizeMode((string) ($profile['content_field_mode'] ?? 'auto')),
             'status_field' => trim((string) ($profile['status_field'] ?? '')),

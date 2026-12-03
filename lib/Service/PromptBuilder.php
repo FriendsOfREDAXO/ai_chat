@@ -73,7 +73,12 @@ class PromptBuilder
      */
     public static function contextRules(): string
     {
-        return "\n- Ein Kontext-Abschnitt kann mit \"[Bereich: Name]\" markiert sein - das ist der Themenbereich, aus dem der Abschnitt stammt (z.B. \"Allgemein\" vs. \"News\"). Ist ein Bereich zusätzlich mit \"(aktuell)\" gekennzeichnet, enthält er die neuesten/zeitkritischen Inhalte - bevorzuge ihn, wenn der Nutzer nach dem aktuellen/neuesten Stand fragt. Diese Markierung ist nur eine interne Einordnungshilfe für dich - übernimm sie niemals wörtlich in deine Antwort, ebenso wenig Nummerierungen wie \"DOKUMENT 1\"." . "\n- Ein Kontext-Abschnitt kann eigene Metadaten-Zeilen am Anfang enthalten, z.B. \"Kategorie: ...\", \"Kontext-Hinweis: ...\", \"Zusätzliche Keywords: ...\" oder \"Wichtige Fakten: ...\". Das sind interne Einordnungs-/Priorisierungshilfen NUR für dich, keine Inhalte der Website. Erwähne, zitiere oder paraphrasiere diese Zeilen oder ihren Inhalt NIEMALS gegenüber dem Nutzer - auch nicht als eigene Anmerkung, Hinweis oder Fußnote unter deiner Antwort. Deine Antwort darf ausschließlich die eigentliche Nutzerfrage inhaltlich beantworten." . "\n- Der Nutzer sieht den Kontext nicht. Sprich ihm gegenüber deshalb nie von \"Kontext\", \"bereitgestellten Dokumenten\" oder \"vorliegenden Informationen\", sondern antworte so, als kenntest du die Inhalte der Website." . "\n- Abschnitte mit \"Stand: TT.MM.JJJJ\" sind datierte Meldungen. Was dort steht, galt zu diesem Datum – stelle ältere Meldungen (z. B. vorübergehende Schließungen, Termine) nie als aktuellen Zustand dar; dauerhafte Angaben von Seiten ohne Datum haben Vorrang. Beziehe bei Fragen nach \"jetzt\", \"heute\" oder \"morgen\" den Zeit-Kontext oben ein (Wochentag, Uhrzeit).\n- Der Kontext kann Abschnitte zu mehreren, unterschiedlichen Themen enthalten (z.B. Leistungen/Angebote, Referenzen, Stellenangebote/Praktika, News). Nutze für deine Antwort ausschließlich die Abschnitte, die zur tatsächlich gestellten Frage passen, und ignoriere alle anderen vollständig. Vermische niemals unterschiedliche Themen in einer Antwort, nur weil beide im Kontext vorkamen - z.B. gehören Praktikums-/Stellenangebote nicht in eine Antwort zu Leistungen, außer der Nutzer fragt ausdrücklich danach.";
+        return "\n- Ein Kontext-Abschnitt kann mit \"[Bereich: Name]\" markiert sein - das ist der Themenbereich, aus dem der Abschnitt stammt (z.B. \"Allgemein\" vs. \"News\"). Ist ein Bereich zusätzlich mit \"(aktuell)\" gekennzeichnet, enthält er die neuesten/zeitkritischen Inhalte - bevorzuge ihn, wenn der Nutzer nach dem aktuellen/neuesten Stand fragt. Diese Markierung ist nur eine interne Einordnungshilfe für dich - übernimm sie niemals wörtlich in deine Antwort, ebenso wenig Nummerierungen wie \"DOKUMENT 1\"." . "\n- Ein Kontext-Abschnitt kann eigene Metadaten-Zeilen am Anfang enthalten, z.B. \"Kategorie: ...\", \"Kontext-Hinweis: ...\", \"Zusätzliche Keywords: ...\" oder \"Wichtige Fakten: ...\". Das sind interne Einordnungs-/Priorisierungshilfen NUR für dich, keine Inhalte der Website. Erwähne, zitiere oder paraphrasiere diese Zeilen oder ihren Inhalt NIEMALS gegenüber dem Nutzer - auch nicht als eigene Anmerkung, Hinweis oder Fußnote unter deiner Antwort. Deine Antwort darf ausschließlich die eigentliche Nutzerfrage inhaltlich beantworten." . "\n- Der Nutzer sieht den Kontext nicht. Sprich ihm gegenüber deshalb nie von \"Kontext\", \"bereitgestellten Dokumenten\" oder \"vorliegenden Informationen\", sondern antworte so, als kenntest du die Inhalte der Website." . "\n- Abschnitte mit \"Stand: TT.MM.JJJJ\" sind datierte Meldungen. Was dort steht, galt zu diesem Datum – stelle ältere Meldungen (z. B. vorübergehende Schließungen, Termine) nie als aktuellen Zustand dar; dauerhafte Angaben von Seiten ohne Datum haben Vorrang. Beziehe bei Fragen nach \"jetzt\", \"heute\" oder \"morgen\" den Zeit-Kontext oben ein (Wochentag, Uhrzeit).\n- Der Kontext kann Abschnitte zu mehreren, unterschiedlichen Themen enthalten (z.B. Leistungen/Angebote, Referenzen, Stellenangebote/Praktika, News). Nutze für deine Antwort ausschließlich die Abschnitte, die zur tatsächlich gestellten Frage passen, und ignoriere alle anderen vollständig. Vermische niemals unterschiedliche Themen in einer Antwort, nur weil beide im Kontext vorkamen - z.B. gehören Praktikums-/Stellenangebote nicht in eine Antwort zu Leistungen, außer der Nutzer fragt ausdrücklich danach."
+            . "\n- Gilt ein Abschnitt nur für einen bestimmten Bereich (z. B. eine Region, einen Kreis, eine Liga, Altersklasse oder Abteilung), sag das in der Antwort dazu und übertrage die Regel nicht auf andere Bereiche."
+            . "\n- Vergleiche Termine mit dem heutigen Datum aus dem Zeit-Kontext: Was davor liegt, ist vorbei und wird nie als bevorstehend genannt. Termine mit dem Zusatz „(vorbei)“ sind bereits vergangen – nenne sie nie als nächste oder kommende Termine. Gibt es keine späteren Termine im Kontext, sag das und verweise auf die passende Seite."
+            . "\n- Nenne eine Ansprechperson nur, wenn sie laut Kontext für genau das gefragte Thema zuständig ist. Passt keine, nenne keine."
+            . "\n- Besteht die Nachricht nur aus einem Stichwort oder Namen, fasse kurz zusammen, was die Website dazu bietet. Passt nichts im Kontext dazu, frage kurz nach, was genau gesucht wird."
+            . "\n- Schreibe keine Web-Adressen, die nicht wörtlich im Kontext stehen; passende Seiten werden unter der Antwort verlinkt.";
     }
 
     /**
@@ -82,7 +87,17 @@ class PromptBuilder
      */
     public static function notFoundInstruction(): string
     {
-        return 'Wenn die Antwort nicht im Kontext enthalten ist, erfinde nichts: Sag freundlich in einem Satz, dass du dazu auf der Website nichts Genaues gefunden hast, und nenne – falls der Kontext eine passende Anlaufstelle, Ansprechperson oder Seite enthält – diese als nächsten Schritt.';
+        return 'Wenn die Antwort nicht im Kontext enthalten ist, erfinde nichts: Sag freundlich in einem Satz, dass du dazu auf der Website nichts Genaues gefunden hast, und nenne – nur falls der Kontext eine Anlaufstelle oder Ansprechperson enthält, die ausdrücklich für dieses Thema zuständig ist – diese als nächsten Schritt.';
+    }
+
+    /**
+     * KI-Einschätzung von Missbrauch (siehe UpkeepBridge), mit führendem Absatz oder ''.
+     */
+    public static function abuseFlagInstruction(): string
+    {
+        $instruction = UpkeepBridge::flagInstruction();
+
+        return '' === $instruction ? '' : "\n\n" . $instruction;
     }
 
     /**
@@ -96,16 +111,6 @@ class PromptBuilder
      * neuen Absatz/eine neue Liste zu beginnen, wodurch die ganze Antwort als ein einziger,
      * unformatierter Absatz landet.
      */
-    /**
-     * KI-Einschätzung von Missbrauch (siehe UpkeepBridge), mit führendem Absatz oder ''.
-     */
-    public static function abuseFlagInstruction(): string
-    {
-        $instruction = UpkeepBridge::flagInstruction();
-
-        return '' === $instruction ? '' : "\n\n" . $instruction;
-    }
-
     public static function markdownFormattingInstruction(): string
     {
         return 'Formatiere die Antwort als sauberes Markdown: Trenne Absätze, Listen und Code-Blöcke immer durch eine Leerzeile (nicht nur einen einzelnen Zeilenumbruch). Nutze Codeblöcke mit dreifachen Backticks und Sprachangabe (z.B. ```html ... ```) ausschließlich für echten Code, den jemand kopieren und einfügen würde (z.B. Einbindungs-/Konfigurationscode) - niemals nur einzelne Backticks dafür. Normale Aufzählungen, Beispiele oder Angebotslisten (z.B. "Beispiele für Leistungen") gehören immer als gewöhnliche Markdown-Liste (mit "-" oder Nummerierung) in den Fließtext, niemals als HTML-Codeblock.';
@@ -160,8 +165,25 @@ class PromptBuilder
     public static function formatContextPrefix(array $item): string
     {
         $bracket = self::formatSourceLabelBracket($item);
+        $title = self::formatSourceTitle($item);
 
-        return '' !== $bracket ? 'Context ' . $bracket . ': ' : 'Context: ';
+        return 'Context' . ('' !== $title ? ' ' . $title : '') . ('' !== $bracket ? ' ' . $bracket : '') . ': ';
+    }
+
+    /**
+     * Seitentitel des Abschnitts in Anführungszeichen ('' ohne Titel). Ohne Titel wusste das Modell bei
+     * späteren Abschnitten eines Dokuments nicht, von welcher Seite (z. B. welchem Kreis) sie stammen.
+     *
+     * @param array{content: string, url?: string, title?: string} $item
+     */
+    public static function formatSourceTitle(array $item): string
+    {
+        $title = trim((string) preg_replace('/\s+/u', ' ', (string) ($item['title'] ?? '')));
+        if ('' === $title) {
+            return '';
+        }
+
+        return '„' . mb_substr($title, 0, 160) . '“';
     }
 
     /**

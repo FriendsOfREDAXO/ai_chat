@@ -180,7 +180,8 @@ class ChatQueryService
             $askScope = 'search' !== $profile->searchAiMode ? 'search' : 'frontend';
 
             foreach ($questions as $question) {
-                if ($this->hasExactCachedQuestion($question, 'frontend', $profile->id)) {
+                // Zeitabhängige Fragen („Wann finden die nächsten …“) werden nie gecacht, also auch nicht vorbereitet
+                if (!$this->isCacheableQuestion($question) || $this->hasExactCachedQuestion($question, 'frontend', $profile->id)) {
                     $stats['skipped']++;
                     $stats['skipped_questions'][] = $question;
                     continue;
@@ -621,7 +622,7 @@ class ChatQueryService
             return ['follow_up_questions' => $followUpQuestions];
         }
 
-        $userEmbedding = $aiService->getEmbedding($retrievalMessage);
+        $userEmbedding = $aiService->getEmbedding(QueryEmbedding::prepare($retrievalMessage));
 
         // Trigger VOR der Antwortgenerierung pruefen (nicht erst danach, siehe unten) - ein
         // Treffer zaehlt als eigene, verlaessliche Antwortquelle: er darf sowohl den
@@ -636,7 +637,7 @@ class ChatQueryService
         $answer = '';
         $fromCache = false;
 
-        if ($faqPrecacheEnabled) {
+        if ($faqPrecacheEnabled && $this->isCacheableQuestion($message)) {
             $cachedAnswer = $this->findCachedAnswer($userEmbedding, $scope, $profile->id, $message);
             if ($cachedAnswer) {
                 $answer = $cachedAnswer;
@@ -650,6 +651,7 @@ class ChatQueryService
             $context = $this->ensureForcalContextForIntent($context, $retrievalMessage, $scope, $ragResults);
             $context = $this->ensureProviderContextByKeyword($context, $retrievalMessage, $scope, $ragResults);
             $context = $this->ensureKeywordMatchedContext($context, $retrievalMessage, $scope, $profile, $ragResults);
+            $context = $this->markPastDates($context);
 
             $sufficientContext = $this->hasSufficientAnswerContext($context, $retrievalMessage);
             $this->logRetrievalDebug($scope, $profile?->id, $retrievalMessage, $context, $sufficientContext);
@@ -715,6 +717,7 @@ class ChatQueryService
                 ];
             }
 
+            $answer = $this->removeUnverifiedLinks((string) $answer, $context, $triggerContent);
             $answer = $this->appendSourcesFromContext($answer, $context, $retrievalMessage, $scope, $showSources);
 
             // Vor dem Cachen bereinigen (nicht erst am Ende von process(), siehe dortiger
@@ -725,7 +728,7 @@ class ChatQueryService
             $answer = $this->removeUnwantedGreetingPrefix($answer, $scope);
             $answer = $this->removeLeakedContextLabel($answer);
 
-            if ($faqPrecacheEnabled) {
+            if ($faqPrecacheEnabled && $this->isCacheableQuestion($message)) {
                 $this->cacheAnswer($message, $userEmbedding, $answer, $scope, $profile->id);
             }
         } elseif ($showSources) {
@@ -965,6 +968,10 @@ class ChatQueryService
         // Ranking), die anderen beiden ignorieren den Parameter.
         $strategy = $this->resolveRetrievalStrategy();
         $results = $strategy->findCandidates($userEmbedding, $whereSql, $params, $candidateLimit, $message);
+
+        // Fast leere Abschnitte (nur eine Web-Adresse, eine Bildunterschrift) tragen nichts zur Antwort bei,
+        // landen bei kurzen Anfragen aber oft weit vorn
+        $results = array_values(array_filter($results, static fn (array $r): bool => !self::isNearlyEmptyContent((string) ($r['content'] ?? ''))));
 
         $labelDescriptions = $this->buildSourceLabelDescriptions($profile);
         $timelyLabels = $this->buildTimelyLabelSet($profile);
@@ -1836,42 +1843,182 @@ class ChatQueryService
             }
         }
 
-        $keywordMatches = $this->findProviderKeywordMatches($message, $providerSourceTypes, 2);
+        // Provider-Einträge (z. B. Ansprechpersonen) per Stichwort nur ergänzen, wenn nach einer Person gefragt
+        // wird oder ein Name fällt. Früher genügte ein Wort irgendwo im Eintrag („Schiedsrichter“, „2013“), und
+        // zwei beliebige Einträge verdrängten mit Ähnlichkeit 1.0 die eigentlich passenden Inhalte.
+        $personIntent = $this->looksLikePersonQuery($message);
+        $keywordMatches = $this->findProviderKeywordMatches($message, $providerSourceTypes, 2, $personIntent);
         if ($keywordMatches === []) {
             return $context;
         }
 
-        $seen = [];
-        $merged = [];
-
-        foreach ($keywordMatches as $item) {
-            $key = $item['source_type'] . '|' . $item['source_id'];
-            if (isset($seen[$key])) {
-                continue;
-            }
-            $seen[$key] = true;
-            $merged[] = $item;
-        }
-
-        foreach ($context as $item) {
-            $key = $item['source_type'] . '|' . $item['source_id'];
-            if (isset($seen[$key])) {
-                continue;
-            }
-            $seen[$key] = true;
-            $merged[] = $item;
-        }
-
         $maxContext = max(1, $maxContext);
+        $topSimilarity = $context !== [] ? max(array_map(static fn (array $c): float => (float) $c['similarity'], $context)) : 0.6;
+        $strongThreshold = $topSimilarity * 0.85;
 
-        return array_slice($merged, 0, $maxContext);
+        $seen = [];
+        $strong = [];
+        $weak = [];
+        foreach ($context as $item) {
+            $seen[$item['source_type'] . '|' . $item['source_id']] = true;
+            if ((float) $item['similarity'] >= $strongThreshold) {
+                $strong[] = $item;
+            } else {
+                $weak[] = $item;
+            }
+        }
+
+        // Stichwort-Treffer verdrängen nur schwache Kandidaten, nie gut passende
+        $merged = $strong;
+        foreach ($keywordMatches as $item) {
+            if (count($merged) >= $maxContext) {
+                break;
+            }
+            $key = $item['source_type'] . '|' . $item['source_id'];
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $item['similarity'] = min((float) $item['similarity'], max(0.5, $topSimilarity * 0.9));
+            $merged[] = $item;
+        }
+        foreach ($weak as $item) {
+            if (count($merged) >= $maxContext) {
+                break;
+            }
+            $merged[] = $item;
+        }
+
+        return $merged;
+    }
+
+    /**
+     * Markiert vergangene Termine im Kontext mit „(vorbei)“. Kleinere Modelle vergleichen Daten nicht
+     * zuverlässig mit dem heutigen Datum und nannten z. B. Lehrgänge vom September als „die nächsten“.
+     * Stichtage wie „Stand: …“ bleiben unmarkiert.
+     *
+     * @param array<int, array<string, mixed>> $context
+     * @return array<int, array<string, mixed>>
+     */
+    private function markPastDates(array $context, ?int $now = null): array
+    {
+        $today = mktime(0, 0, 0, (int) date('n', $now ?? time()), (int) date('j', $now ?? time()), (int) date('Y', $now ?? time()));
+        $months = ['januar' => 1, 'jan' => 1, 'februar' => 2, 'feb' => 2, 'märz' => 3, 'maerz' => 3, 'april' => 4, 'apr' => 4, 'mai' => 5, 'juni' => 6, 'juli' => 7, 'august' => 8, 'aug' => 8, 'september' => 9, 'sept' => 9, 'sep' => 9, 'oktober' => 10, 'okt' => 10, 'november' => 11, 'nov' => 11, 'dezember' => 12, 'dez' => 12];
+        $monthPattern = implode('|', array_map(static fn (string $m): string => preg_quote($m, '/'), array_keys($months)));
+        $pattern = '/(?<!Stand: )(?<!Stand:)\b(?:(\d{1,2})\.(\d{1,2})\.(20\d{2})|(\d{1,2})\.\s*(' . $monthPattern . ')\.?\s+(20\d{2}))(?!\d)(?!\s*\(vorbei\))/iu';
+
+        // „12. bis 26. September“ ohne Jahr: Jahr aus dem Stand-Datum des Abschnitts (Meldungen)
+        $noYearPattern = '/\b(\d{1,2})\.\s*(' . $monthPattern . ')\b\.?(?!\s*\d)(?!\s*\(vorbei\))/iu';
+
+        foreach ($context as $i => $item) {
+            $content = (string) ($item['content'] ?? '');
+            if ('' === $content) {
+                continue;
+            }
+            if (1 === preg_match('/^Stand: (\d{2})\.(\d{2})\.(\d{4})/', $content, $stand)) {
+                $standTs = (int) mktime(0, 0, 0, (int) $stand[2], (int) $stand[1], (int) $stand[3]);
+                $marked = preg_replace_callback($noYearPattern, static function (array $m) use ($months, $today, $standTs, $stand): string {
+                    $month = $months[mb_strtolower($m[2])] ?? 0;
+                    $year = (int) $stand[3];
+                    $ts = (int) mktime(0, 0, 0, $month, (int) $m[1], $year);
+                    // deutlich vor der Meldung: gemeint ist das Folgejahr
+                    if ($ts < $standTs - 60 * 86400) {
+                        $ts = (int) mktime(0, 0, 0, $month, (int) $m[1], $year + 1);
+                    }
+
+                    return $month > 0 && $ts < $today ? $m[0] . ' (vorbei)' : $m[0];
+                }, $content);
+                $content = is_string($marked) ? $marked : $content;
+            }
+            $marked = preg_replace_callback($pattern, static function (array $m) use ($months, $today): string {
+                if ('' !== ($m[1] ?? '')) {
+                    $ts = mktime(0, 0, 0, (int) $m[2], (int) $m[1], (int) $m[3]);
+                } else {
+                    $ts = mktime(0, 0, 0, $months[mb_strtolower($m[5])] ?? 0, (int) $m[4], (int) $m[6]);
+                }
+
+                return false !== $ts && $ts < $today ? $m[0] . ' (vorbei)' : $m[0];
+            }, $content);
+            if (is_string($marked)) {
+                $context[$i]['content'] = $marked;
+            }
+        }
+
+        return $context;
+    }
+
+    /**
+     * Entfernt Web-Adressen aus der Antwort, die weder im Kontext noch im Trigger-Inhalt vorkommen. Modelle
+     * erfinden sonst plausibel aussehende Adressen („/werde-schiedsrichter/“), die ins Leere führen.
+     * Markdown-Links behalten ihren Text, nackte Adressen werden entfernt.
+     *
+     * @param array<int, array<string, mixed>> $context
+     */
+    private function removeUnverifiedLinks(string $answer, array $context, string $extra = ''): string
+    {
+        $known = mb_strtolower($extra);
+        foreach ($context as $item) {
+            $known .= "\n" . mb_strtolower((string) ($item['content'] ?? '')) . "\n" . mb_strtolower((string) ($item['url'] ?? ''));
+        }
+        $normalize = static function (string $url): string {
+            $url = mb_strtolower(trim($url));
+            $url = (string) preg_replace('~^(https?://)?(www\.)?~', '', $url);
+
+            return rtrim($url, '/.');
+        };
+        $knownNormalized = (string) preg_replace('~(https?://)?(www\.)?~', '', $known);
+        $isKnown = static function (string $url) use ($normalize, $knownNormalized): bool {
+            if (str_starts_with($url, 'mailto:') || str_starts_with($url, 'tel:') || str_starts_with($url, '#')) {
+                return true;
+            }
+            $n = $normalize($url);
+            if ('' === $n) {
+                return true;
+            }
+            // relative Pfade und volle Adressen: muss im Kontext stehen
+            return str_contains($knownNormalized, $n) || str_contains($knownNormalized, ltrim($n, '/'));
+        };
+
+        // [Text](url)
+        $answer = (string) preg_replace_callback('/\[([^\]\n]+)\]\(([^)\s]+)\)/u', static function (array $m) use ($isKnown): string {
+            return $isKnown($m[2]) ? $m[0] : $m[1];
+        }, $answer);
+
+        // nackte Adressen (nicht innerhalb eines verbliebenen Markdown-Links)
+        $answer = (string) preg_replace_callback('~(?<![(\[/\w])(?:https?://|www\.)[^\s)<>\]]+~iu', static function (array $m) use ($isKnown): string {
+            $url = rtrim($m[0], '.,;:!?');
+            $tail = substr($m[0], strlen($url));
+
+            return $isKnown($url) ? $m[0] : $tail;
+        }, $answer);
+
+        return (string) preg_replace('/[ \t]+([.,;:!?])/u', '$1', $answer);
+    }
+
+    /**
+     * Weniger als 40 Buchstaben ohne Web-Adressen.
+     */
+    private static function isNearlyEmptyContent(string $content): bool
+    {
+        $text = (string) preg_replace('~(https?://|www\.)\S+~iu', '', $content);
+        $letters = (string) preg_replace('/[^\p{L}]/u', '', $text);
+
+        return mb_strlen($letters) < 40;
+    }
+
+    /**
+     * Fragt die Nachricht nach einer Person bzw. Anlaufstelle?
+     */
+    private function looksLikePersonQuery(string $message): bool
+    {
+        return 1 === preg_match('/\b(wer|wem|wen|ansprech\w*|kontakt\w*|zuständig\w*|zustaendig\w*|verantwortlich\w*|erreich\w*|telefon\w*|nummer|e-?mail\w*|mail|adresse|vorsitz\w*|leiter\w*|leitung|beauftragt\w*|referent\w*|geschäftsführ\w*|staffelleit\w*|obmann|obfrau)\b/iu', $message);
     }
 
     /**
      * @param list<string> $sourceTypes
      * @return array<int, array{content: string, url: string, title: string, similarity: float, source_type: string, source_id: string}>
      */
-    private function findProviderKeywordMatches(string $message, array $sourceTypes, int $limit = 2): array
+    private function findProviderKeywordMatches(string $message, array $sourceTypes, int $limit = 2, bool $personIntent = true): array
     {
         if ($sourceTypes === []) {
             return [];
@@ -1896,22 +2043,44 @@ class ChatQueryService
         $clauses = [];
         $params = $sourceTypes;
 
+        // Fragewörter („zuständig“, „Ansprechpartner“ …) sind kein Thema und treffen sonst beliebige Funktionen
+        $terms = array_values(array_filter($terms, fn (string $term): bool => !$this->looksLikePersonQuery($term)));
+        if ($terms === []) {
+            return [];
+        }
+
+        // Nur Titel-Treffer (Name und Funktion), sortiert nach Anzahl getroffener Suchwörter. Ohne erkennbare
+        // Frage nach einer Person muss ein Suchwort im Namen stehen (Teil vor „–“), nicht nur in der Funktion.
+        $scoreParts = [];
+        $scoreParams = [];
         foreach ($terms as $term) {
             $like = '%' . $term . '%';
-            $clauses[] = '(title LIKE ? OR content LIKE ?)';
+            $clauses[] = 'title LIKE ?';
             $params[] = $like;
-            $params[] = $like;
+            $scoreParts[] = '(CASE WHEN title LIKE ? THEN 1 ELSE 0 END)';
+            $scoreParams[] = $like;
         }
 
         $where = implode(' OR ', $clauses);
         $rows = $sql->getArray(
-            'SELECT source_type, source_id, title, content, url, updatedate
+            'SELECT source_type, source_id, title, content, url, updatedate, (' . implode(' + ', $scoreParts) . ') AS kw_score
              FROM ' . $table . '
              WHERE source_type IN (' . $typePlaceholders . ') AND (' . $where . ')
-             ORDER BY updatedate DESC, id DESC
+             ORDER BY kw_score DESC, updatedate DESC, id DESC
              LIMIT 20',
-            $params,
+            array_merge($scoreParams, $params),
         );
+        if (!$personIntent) {
+            $rows = array_values(array_filter($rows, static function (array $row) use ($terms): bool {
+                $name = mb_strtolower(trim((string) preg_split('/\s+[–-]\s+/u', (string) ($row['title'] ?? ''), 2)[0]));
+                foreach ($terms as $term) {
+                    if (mb_strlen($term) >= 3 && str_contains($name, mb_strtolower($term))) {
+                        return true;
+                    }
+                }
+                return false;
+            }));
+        }
 
         $matches = [];
         $seen = [];
@@ -1985,8 +2154,8 @@ class ChatQueryService
 
         if ($currentQuestion !== null && $currentQuestion !== '') {
             $exactMatch = $sql->getArray(
-                'SELECT answer FROM ' . rex::getTable('ai_chat_cache') . ' WHERE scope = ? AND profile_id = ? AND question = ? ORDER BY id DESC LIMIT 1',
-                [$scope, $profileId, $currentQuestion],
+                'SELECT answer FROM ' . rex::getTable('ai_chat_cache') . ' WHERE scope = ? AND profile_id = ? AND question = ? AND created_at >= ? ORDER BY id DESC LIMIT 1',
+                [$scope, $profileId, $currentQuestion, $this->cacheValidSince()],
             );
             if ($exactMatch !== []) {
                 return (string) ($exactMatch[0]['answer'] ?? '');
@@ -1996,8 +2165,8 @@ class ChatQueryService
         $candidateLimit = $this->getCacheCandidateLimit();
         $queryMagnitude = $this->vectorMagnitude($userEmbedding);
         $sql->setQuery(
-            'SELECT question, answer, embedding, embedding_norm FROM ' . rex::getTable('ai_chat_cache') . ' WHERE scope = ? AND profile_id = ? ORDER BY created_at DESC, id DESC LIMIT ' . $candidateLimit,
-            [$scope, $profileId],
+            'SELECT question, answer, embedding, embedding_norm FROM ' . rex::getTable('ai_chat_cache') . ' WHERE scope = ? AND profile_id = ? AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ' . $candidateLimit,
+            [$scope, $profileId, $this->cacheValidSince()],
         );
 
         foreach ($sql as $row) {
@@ -2033,6 +2202,9 @@ class ChatQueryService
      */
     private function cacheAnswer(string $question, array $embedding, string $answer, string $scope, int $profileId): void
     {
+        // Abgelaufene Einträge entfernen (Antworten enthalten Termine und Zuständigkeiten, die veralten)
+        rex_sql::factory()->setQuery('DELETE FROM ' . rex::getTable('ai_chat_cache') . ' WHERE created_at < ?', [$this->cacheValidSince()]);
+
         $normalizedQuestion = $this->normalizeQuestionForCache($question);
         if ($normalizedQuestion !== '') {
             $sql = rex_sql::factory();
@@ -2065,9 +2237,33 @@ class ChatQueryService
         $sql->insert();
     }
 
+    /**
+     * Gültigkeit gecachter Antworten (Einstellung cache_ttl_days, Standard 14 Tage).
+     */
+    private function cacheValidSince(): string
+    {
+        $days = max(1, (int) rex_addon::get('ai_chat')->getConfig('cache_ttl_days', 14));
+
+        return date('Y-m-d H:i:s', time() - $days * 86400);
+    }
+
+    /**
+     * Nur vollständige, zeitunabhängige Fragen cachen: Ein einzelnes Stichwort („wsv“, „8er“) ist mehrdeutig,
+     * und Fragen nach „heute“, „nächste“, „aktuell“ … hängen vom Datum ab.
+     */
+    private function isCacheableQuestion(string $question): bool
+    {
+        $words = preg_split('/\s+/u', trim($question), -1, PREG_SPLIT_NO_EMPTY);
+        if (!is_array($words) || count($words) < 3) {
+            return false;
+        }
+
+        return 1 !== preg_match('/\b(heute|morgen|gestern|jetzt|gerade|aktuell\w*|derzeit|momentan|nächste\w*|naechste\w*|kommende\w*|demnächst|bald|diese[nrms]? (woche|wochenende|monat|jahr|saison)|wochenende|offen|geöffnet|geoeffnet|erreichbar|neueste\w*|letzte\w*|wann)\b/iu', $question);
+    }
+
     private function normalizeQuestionForCache(string $question): string
     {
-        $normalized = strtolower(trim($question));
+        $normalized = mb_strtolower(trim($question));
         $normalized = preg_replace('/&nbsp;|\s+/u', ' ', $normalized);
         $normalized = preg_replace('/[^\p{L}\p{N}\s]/u', ' ', (string) $normalized);
         $normalized = preg_replace('/\s+/u', ' ', trim((string) $normalized));
@@ -2227,11 +2423,12 @@ class ChatQueryService
     {
         $sql = rex_sql::factory();
         $rows = $sql->getArray(
-            'SELECT id FROM ' . rex::getTable('ai_chat_cache') . ' WHERE scope = :scope AND profile_id = :profile_id AND question = :question LIMIT 1',
+            'SELECT id FROM ' . rex::getTable('ai_chat_cache') . ' WHERE scope = :scope AND profile_id = :profile_id AND question = :question AND created_at >= :since LIMIT 1',
             [
                 'scope' => $scope,
                 'profile_id' => $profileId,
                 'question' => $question,
+                'since' => $this->cacheValidSince(),
             ],
         );
 
@@ -2516,6 +2713,11 @@ class ChatQueryService
                 return $word;
             }
             $best = $this->closestVocabularyWord($lower, $vocabulary);
+            if (null === $best && 0 === $known && null !== ($split = $this->splitCompoundWord($lower, $vocabulary))) {
+                // Zusammengeschriebene Suchbegriffe („kreissolingen“ → „kreis solingen“)
+                $changed = true;
+                return $split;
+            }
             if (null === $best || ($known > 0 && ($vocabulary[$best] ?? 0) < 30 * $known)) {
                 return $word;
             }
@@ -2535,6 +2737,32 @@ class ChatQueryService
         }, $query);
 
         return $changed && is_string($result) ? $result : null;
+    }
+
+    /**
+     * Teilt ein unbekanntes Wort in zwei bekannte, häufige Wörter (jeweils mindestens 4 Buchstaben).
+     *
+     * @param array<string, int> $vocabulary Wort => Haeufigkeit
+     */
+    private function splitCompoundWord(string $word, array $vocabulary): ?string
+    {
+        $length = mb_strlen($word, 'UTF-8');
+        if ($length < 8) {
+            return null;
+        }
+        $best = null;
+        $bestScore = 0;
+        for ($i = 4; $i <= $length - 4; ++$i) {
+            $left = mb_substr($word, 0, $i, 'UTF-8');
+            $right = mb_substr($word, $i, null, 'UTF-8');
+            $score = min($vocabulary[$left] ?? 0, $vocabulary[$right] ?? 0);
+            if ($score >= 3 && $score > $bestScore) {
+                $best = $left . ' ' . $right;
+                $bestScore = $score;
+            }
+        }
+
+        return $best;
     }
 
     /**
@@ -3453,7 +3681,7 @@ class ChatQueryService
         $extendedSearchAllowedByProfile = null === $profile || $profile->searchExtendedEnabled;
         if (true === ($input['extended'] ?? false) && null !== $aiService && null === $dateFrom && null === $dateTo && $extendedSearchAllowedByProfile) {
             try {
-                $userEmbedding = $aiService->getEmbedding($needle);
+                $userEmbedding = $aiService->getEmbedding(QueryEmbedding::prepare($needle));
                 $vectorContext = $this->findSimilarContent($userEmbedding, 20, $scope, null, $needle, $profile);
                 $candidates = $this->fuseSearchResults($candidates, $vectorContext, $addon, $providerRegistry);
             } catch (\Throwable $e) {
@@ -4697,6 +4925,9 @@ class ChatQueryService
     {
         $cleaned = preg_replace('/^\s*\[Bereich:[^\]]*\]\s*[:\-–—]?\s*/imu', '', $answer);
         $cleaned = is_string($cleaned) ? $cleaned : $answer;
+        // auch mitten im Text bzw. am Zeilenende, und Verweise auf die internen Dokument-Nummern
+        $cleaned = (string) preg_replace('/[ \t]*\[Bereich:[^\]\n]*\]/u', '', $cleaned);
+        $cleaned = (string) preg_replace('/[ \t]*\((?:siehe\s+)?Dokument(?:e)?\s+\d+(?:\s*(?:,|und|&)\s*\d+)*\)/iu', '', $cleaned);
 
         // Zusaetzliches Sicherheitsnetz spezifisch gegen "Kontext-Hinweis: ..." (von
         // IndexerService::prepareEmbeddingText() vor jeden Chunk gesetzt, siehe

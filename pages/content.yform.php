@@ -251,7 +251,9 @@ if ('add' === $func || 'edit' === $func) {
     $body .= '<div class="col-md-3"><label>Sortier-Richtung</label><div class="rex-select-style"><select class="form-control" name="profile[sort_dir]">' . $renderOptions(['DESC' => 'Absteigend', 'ASC' => 'Aufsteigend'], (string) ($profile['sort_dir'] ?? 'DESC'), '— Richtung —', false) . '</select></div></div>';
     $body .= '<div class="col-md-3"><label>Sortier-Spalte</label>' . $renderColumnSelect('sort_field', (string) ($profile['sort_field'] ?? ''), $profileTable, $columnsMap, false, '— bitte wählen —') . '</div></div>';
 
-    $body .= '<div class="row" style="margin-top:10px;"><div class="col-md-4"><label>Titel-Spalte</label>' . $renderColumnSelect('title_field', (string) ($profile['title_field'] ?? ''), $profileTable, $columnsMap, false, '— bitte wählen —') . '</div>';
+    $body .= '<div class="row" style="margin-top:10px;"><div class="col-md-4"><label>Titel-Spalte</label>' . $renderColumnSelect('title_field', (string) ($profile['title_field'] ?? ''), $profileTable, $columnsMap, false, '— bitte wählen —')
+        . '<label style="margin-top:8px;">Titel-Zusatz aus Spalte</label>' . $renderColumnSelect('title_suffix_field', (string) ($profile['title_suffix_field'] ?? ''), $profileTable, $columnsMap, true, '— optional —')
+        . '<p class="help-block">Wird in Klammern an den Titel gehängt, z. B. „Durchführungsbestimmungen (Kreis Moers)“. Relationen werden aufgelöst. Hilft bei gleichnamigen Einträgen in Suche und Chat.</p></div>';
     $body .= '<div class="col-md-4"><label>Content-Spalte</label>' . $renderColumnSelect('content_field', (string) ($profile['content_field'] ?? ''), $profileTable, $columnsMap, true, '— optional —') . '</div>';
     $body .= '<div class="col-md-4"><label>Content-Modus</label><div class="rex-select-style"><select class="form-control" name="profile[content_field_mode]">' . $renderOptions([
         'auto' => 'Auto',
