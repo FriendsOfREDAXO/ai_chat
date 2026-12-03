@@ -142,7 +142,7 @@ class CloudflareService implements AiServiceInterface
             $systemInstruction .= "\n\nZusätzliche Informationen:\n" . $additionalContext;
         }
 
-        return $systemInstruction . " " . PromptBuilder::notFoundInstruction() . " " . PromptBuilder::answerLanguageInstruction($answerLanguageOverride) . " " . PromptBuilder::markdownFormattingInstruction();
+        return $systemInstruction . " " . PromptBuilder::notFoundInstruction() . " " . PromptBuilder::answerLanguageInstruction($answerLanguageOverride) . " " . PromptBuilder::markdownFormattingInstruction() . PromptBuilder::abuseFlagInstruction();
     }
 
     /**

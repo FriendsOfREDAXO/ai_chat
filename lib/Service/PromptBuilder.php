@@ -61,6 +61,7 @@ class PromptBuilder
 
         $systemPrompt .= "\n\n" . self::markdownFormattingInstruction();
         $systemPrompt .= "\n\n" . self::notFoundInstruction() . " " . self::answerLanguageInstruction($answerLanguageOverride);
+        $systemPrompt .= self::abuseFlagInstruction();
 
         return $systemPrompt;
     }
@@ -95,6 +96,16 @@ class PromptBuilder
      * neuen Absatz/eine neue Liste zu beginnen, wodurch die ganze Antwort als ein einziger,
      * unformatierter Absatz landet.
      */
+    /**
+     * KI-Einschätzung von Missbrauch (siehe UpkeepBridge), mit führendem Absatz oder ''.
+     */
+    public static function abuseFlagInstruction(): string
+    {
+        $instruction = UpkeepBridge::flagInstruction();
+
+        return '' === $instruction ? '' : "\n\n" . $instruction;
+    }
+
     public static function markdownFormattingInstruction(): string
     {
         return 'Formatiere die Antwort als sauberes Markdown: Trenne Absätze, Listen und Code-Blöcke immer durch eine Leerzeile (nicht nur einen einzelnen Zeilenumbruch). Nutze Codeblöcke mit dreifachen Backticks und Sprachangabe (z.B. ```html ... ```) ausschließlich für echten Code, den jemand kopieren und einfügen würde (z.B. Einbindungs-/Konfigurationscode) - niemals nur einzelne Backticks dafür. Normale Aufzählungen, Beispiele oder Angebotslisten (z.B. "Beispiele für Leistungen") gehören immer als gewöhnliche Markdown-Liste (mit "-" oder Nummerierung) in den Fließtext, niemals als HTML-Codeblock.';

@@ -21,24 +21,33 @@ final class BotGuard
 
     public static function isBlocked(string $ip, string $userAgent): bool
     {
+        return null !== self::check($ip, $userAgent);
+    }
+
+    /**
+     * Grund der Abweisung: 'ip' (blocked_ips), 'user_agent' (blocked_user_agents), 'bot' (Bot-Kennung
+     * oder leerer User-Agent) oder null (erlaubt).
+     */
+    public static function check(string $ip, string $userAgent): ?string
+    {
         $addon = rex_addon::get('ai_chat');
 
         if ('' !== $ip && self::ipInList($ip, (string) $addon->getConfig('blocked_ips', ''))) {
-            return true;
+            return 'ip';
         }
 
         $userAgent = trim($userAgent);
         foreach (self::splitList((string) $addon->getConfig('blocked_user_agents', ''), true) as $needle) {
             if ('' !== $userAgent && false !== mb_stripos($userAgent, $needle)) {
-                return true;
+                return 'user_agent';
             }
         }
 
         if (!self::protectionEnabled()) {
-            return false;
+            return null;
         }
 
-        return '' === $userAgent || 1 === preg_match(self::BOT_PATTERN, $userAgent);
+        return '' === $userAgent || 1 === preg_match(self::BOT_PATTERN, $userAgent) ? 'bot' : null;
     }
 
     public static function protectionEnabled(): bool
