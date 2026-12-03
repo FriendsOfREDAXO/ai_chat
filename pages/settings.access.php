@@ -42,7 +42,7 @@ $field->setNotice($addon->i18n('config_frontend_allowed_ips_notice'));
 // lautet meine IP"-Tool zu verweisen - plus ein Live-Status, ob die eingetragene Liste die
 // aktuelle IP bereits enthaelt, damit nicht erst gespeichert und neu geladen werden muss,
 // um das zu sehen.
-$currentRequestIp = rex_server('REMOTE_ADDR', 'string', '');
+$currentRequestIp = \FriendsOfRedaxo\AiChat\Service\UpkeepBridge::clientIp();
 if ('' !== $currentRequestIp) {
     $configuredIps = array_map('trim', explode(',', (string) $addon->getConfig('frontend_allowed_ips', '')));
     $currentIpListed = in_array($currentRequestIp, $configuredIps, true);
@@ -102,6 +102,27 @@ $field = $form->addTextAreaField('blocked_user_agents');
 $field->setLabel($addon->i18n('config_blocked_user_agents'));
 $field->setNotice($addon->i18n('config_blocked_user_agents_notice'));
 $field->setAttribute('rows', '3');
+
+// Meldungen an upkeep: Sperren entscheidet upkeep (mit Selbst-Entsperrung per ALTCHA)
+$upkeepAvailable = \FriendsOfRedaxo\AiChat\Service\UpkeepBridge::available();
+$addBoolSelectField(
+    $form,
+    'upkeep_reporting',
+    $addon->i18n('config_upkeep_reporting'),
+    $addon->i18n('config_upkeep_reporting_notice') . ($upkeepAvailable ? '' : ' ' . $addon->i18n('config_upkeep_not_available')),
+    true
+);
+
+$field = $form->addSelectField('ai_abuse_flag');
+$field->setLabel($addon->i18n('config_ai_abuse_flag'));
+$select = $field->getSelect();
+$select->addOption($addon->i18n('config_ai_abuse_flag_off'), 'off');
+$select->addOption($addon->i18n('config_ai_abuse_flag_log'), 'log');
+$select->addOption($addon->i18n('config_ai_abuse_flag_count'), 'count');
+if ($isConfigUnset($field->getValue())) {
+    $field->setValue('log');
+}
+$field->setNotice($addon->i18n('config_ai_abuse_flag_notice'));
 
 $form->addRawField('</div>');
 

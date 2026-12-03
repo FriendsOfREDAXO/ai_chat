@@ -197,7 +197,7 @@ class GeminiService implements AiServiceInterface
 
         $instruction = PromptBuilder::notFoundInstruction() . " " . PromptBuilder::answerLanguageInstruction($answerLanguageOverride) . " " . PromptBuilder::markdownFormattingInstruction();
 
-        return $systemPrompt . " " . $instruction;
+        return $systemPrompt . " " . $instruction . PromptBuilder::abuseFlagInstruction();
     }
 
     /**

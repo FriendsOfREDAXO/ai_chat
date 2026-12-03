@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.9.0] - 2026-12-03
+
+### Neu
+- **Verstöße an upkeep melden** (Einstellungen › Zugriff, Standard an, upkeep ab 3.0): Code- und Prompt-Injection sowie Spam zählen als mittlere Verstöße (Sperre erst bei Wiederholung), das Gesprächsende nach wiederholten Angriffen als schwerer. Überschrittene Anfragebremse (Session) und Anfragen von gesperrten IPs/Browserkennungen werden nur protokolliert, die IP-weite Anfragebremse zählt als mittlerer Verstoß. Gesperrte Besucher können sich in upkeep per ALTCHA selbst entsperren; angemeldete Backend-Nutzer werden nie gesperrt.
+- **KI-Einschätzung von Missbrauch** (Standard: nur protokollieren): Die KI markiert eindeutig missbräuchliche Nachrichten (Umgehen der Anweisungen, Beleidigungen, Spam, rechtswidrige Inhalte) und antwortet mit einer kurzen Ablehnung. Die Markierung wird entfernt, auch im Stream, und je nach Einstellung protokolliert oder wie ein mittlerer Verstoß gezählt. Gemeldet wird nur die IP der Anfrage selbst. Markierte Antworten werden nicht gecacht, Statistik-Status `chat_flagged`.
+
+### Verbessert
+- Client-IP hinter Proxy oder CDN: Mit upkeep ab 3.2 nutzen Anfragebremse, IP-Sperrliste, IP-Testmodus und Protokoll die echte Besucher-IP statt der des Proxys.
+- Erkannte Angriffe sperrten bisher sofort beim ersten Treffer für eine Stunde, ohne Selbst-Entsperrung. Jetzt entscheidet upkeep anhand der Schwere.
+
 ## [2.8.0] - 2026-12-03
 
 ### Neu

@@ -75,7 +75,7 @@ class ChatQueryService
         }
 
         $ips = array_map('trim', explode(',', $allowedIps));
-        $userIp = rex_server('REMOTE_ADDR', 'string', '');
+        $userIp = UpkeepBridge::clientIp();
 
         return [true, in_array($userIp, $ips, true)];
     }
@@ -326,8 +326,15 @@ class ChatQueryService
         if ($scope === 'frontend') {
             // Bots, Crawler und gesperrte IPs/User-Agents (BotGuard): stille Leerantwort wie beim
             // IP-Testmodus - keine KI-Anfrage, keine Suche, kein Statistik-Eintrag.
-            $blockedClient = null === self::getAuthenticatedBackendUser() && !$ipTestModeActive
-                && BotGuard::isBlocked(rex_server('REMOTE_ADDR', 'string', ''), rex_server('HTTP_USER_AGENT', 'string', ''));
+            $blockReason = null === self::getAuthenticatedBackendUser() && !$ipTestModeActive
+                ? BotGuard::check(UpkeepBridge::clientIp(), rex_server('HTTP_USER_AGENT', 'string', ''))
+                : null;
+            $blockedClient = null !== $blockReason;
+            // Gezielt gesperrte IPs/User-Agents protokolliert upkeep mit (nur Protokoll, keine Sperre);
+            // gewöhnliche Bot-Kennungen (Suchmaschinen usw.) werden nicht gemeldet.
+            if (in_array($blockReason, ['ip', 'user_agent'], true)) {
+                UpkeepBridge::report('blocklist', 'low', 'AI Chat: gesperrte ' . ('ip' === $blockReason ? 'IP' : 'Kennung (User-Agent)'));
+            }
             if ($blockedClient || ($ipGateConfigured && !$ipAllowed && null === self::getAuthenticatedBackendUser())) {
                 if ($mode === 'search') {
                     return [
@@ -681,9 +688,31 @@ class ChatQueryService
             }
 
             if ($onChunk !== null && method_exists($aiService, 'generateAnswerStream')) {
-                $answer = $aiService->generateAnswerStream($modelPrompt, $context, $scope, $personalization, $systemPromptOverride, $addressingModeOverride, $onChunk, $answerLanguageOverride);
+                // Eine Missbrauchs-Markierung der KI ([[flag:…]]) darf den Besucher nie erreichen
+                [$filteredChunk, $finishStream] = UpkeepBridge::filterStream($onChunk);
+                $answer = $aiService->generateAnswerStream($modelPrompt, $context, $scope, $personalization, $systemPromptOverride, $addressingModeOverride, $filteredChunk, $answerLanguageOverride);
+                $finishStream();
             } else {
                 $answer = $aiService->generateAnswer($modelPrompt, $context, $scope, $personalization, $systemPromptOverride, $addressingModeOverride, $answerLanguageOverride);
+            }
+
+            // KI-Einschätzung: Markierung entfernen und (je nach Einstellung) an upkeep melden.
+            // Markierte Antworten (Ablehnungen) werden weder gecacht noch mit Quellen versehen.
+            [$abuseFlag, $answer] = UpkeepBridge::extractFlag((string) $answer);
+            if (null !== $abuseFlag) {
+                if ($scope === 'frontend' && null === self::getAuthenticatedBackendUser()) {
+                    UpkeepBridge::reportFlag($abuseFlag);
+                }
+                if ($this->isStatsLoggingEnabled()) {
+                    $this->recordUsageStat('chat', $scope, $message, 'chat_flagged', 0, $profile?->id);
+                }
+                $answer = $this->normalizeAnswerMarkdown(trim($answer));
+
+                return [
+                    'answer' => $this->parseMarkdown($answer),
+                    'answer_text' => strip_tags($answer),
+                    'follow_up_questions' => [],
+                ];
             }
 
             $answer = $this->appendSourcesFromContext($answer, $context, $retrievalMessage, $scope, $showSources);
@@ -2995,7 +3024,7 @@ class ChatQueryService
         }
 
         $sessionId = (string) session_id() . ('' !== $bucket ? '|' . $bucket : ''); // eigener Zähler je Kontingent
-        $ip = rex_server('REMOTE_ADDR', 'string', '0.0.0.0');
+        $ip = UpkeepBridge::clientIp() ?: '0.0.0.0';
 
         $sql = rex_sql::factory();
         $table = rex::getTable('ai_chat_ratelimit');
@@ -3005,6 +3034,7 @@ class ChatQueryService
         $count = (int) $sql->getValue('count');
 
         if ($count >= $limit) {
+            UpkeepBridge::report('rate_limit', 'low', 'AI Chat: Anfragelimit der Sitzung überschritten');
             throw new \Exception('Zu viele Anfragen. Bitte warten Sie einen Moment.');
         }
 
@@ -3016,6 +3046,8 @@ class ChatQueryService
             [$ip, $oneMinuteAgo, '%|search'],
         );
         if ((int) $sql->getValue('count') >= $limit * 3) {
+            // Viele Sitzungen von einer IP: typisch für Skripte ohne Cookies – zählt bei upkeep für Sperren
+            UpkeepBridge::report('rate_limit_ip', 'medium', 'AI Chat: Anfragelimit der IP überschritten');
             throw new \Exception('Zu viele Anfragen. Bitte warten Sie einen Moment.');
         }
 
@@ -4817,12 +4849,12 @@ class ChatQueryService
 
         rex_logger::logError(
             E_USER_NOTICE,
-            'AiChat: Blockierter Code-Einschleusungsversuch (IP ' . rex_server('REMOTE_ADDR', 'string', '?') . ', Strike ' . $strikes . '): ' . mb_substr(trim($message), 0, 200),
+            'AiChat: Blockierter Code-Einschleusungsversuch (IP ' . (UpkeepBridge::clientIp() ?: '?') . ', Strike ' . $strikes . '): ' . mb_substr(trim($message), 0, 200),
             __FILE__,
             __LINE__,
         );
 
-        $this->reportAttackToUpkeep('AI Chat: Code-/Skript-Einschleusungsversuch erkannt');
+        $this->reportAttackToUpkeep('code_injection', 'AI Chat: Code-/Skript-Einschleusungsversuch erkannt');
 
         if ($this->combinedAttackStrikes() >= self::ATTACK_STRIKES_BEFORE_CLOSING) {
             return [
@@ -4863,12 +4895,12 @@ class ChatQueryService
 
         rex_logger::logError(
             E_USER_NOTICE,
-            'AiChat: Blockierter Prompt-Injection-/Jailbreak-Versuch (IP ' . rex_server('REMOTE_ADDR', 'string', '?') . ', Strike ' . $strikes . '): ' . mb_substr(trim($message), 0, 200),
+            'AiChat: Blockierter Prompt-Injection-/Jailbreak-Versuch (IP ' . (UpkeepBridge::clientIp() ?: '?') . ', Strike ' . $strikes . '): ' . mb_substr(trim($message), 0, 200),
             __FILE__,
             __LINE__,
         );
 
-        $this->reportAttackToUpkeep('AI Chat: Prompt-Injection-/Jailbreak-Versuch erkannt');
+        $this->reportAttackToUpkeep('prompt_injection', 'AI Chat: Prompt-Injection-/Jailbreak-Versuch erkannt');
 
         if ($this->combinedAttackStrikes() >= self::ATTACK_STRIKES_BEFORE_CLOSING) {
             return [
@@ -4947,29 +4979,15 @@ class ChatQueryService
     }
 
     /**
-     * Meldet einen erkannten Angriffsversuch optional an das (separat installierte, hier
-     * bewusst nicht veränderte) upkeep-Addon zur milden, temporären IP-Sperre - rein additiv
-     * über dessen öffentliche API, kein Eingriff in upkeep selbst. Ohne installiertes/
-     * verfügbares upkeep ist dies ein No-Op, kein Fehler.
+     * Meldet einen erkannten Angriffsversuch an upkeep (falls installiert). upkeep entscheidet über
+     * Sperren: "medium" sperrt erst bei Wiederholung, selbst entsperrbar per ALTCHA. Früher wurde hier
+     * direkt eine manuelle 1-h-Sperre gesetzt – schon beim ersten Muster-Treffer und ohne Selbstentsperrung.
+     * Wird die Unterhaltung wegen wiederholter Versuche beendet, geht die Meldung als "high" (1 h Sperre).
      */
-    private function reportAttackToUpkeep(string $reason): void
+    private function reportAttackToUpkeep(string $type, string $reason): void
     {
-        if (!rex_addon::get('upkeep')->isAvailable() || !class_exists(\KLXM\Upkeep\IntrusionPrevention::class)) {
-            return;
-        }
-
-        $ip = rex_server('REMOTE_ADDR', 'string', '');
-        if ('' === $ip) {
-            return;
-        }
-
-        try {
-            // '1h' = bewusst eine milde, temporaere Sperre ("soft Sperre") statt 'permanent' -
-            // ein einzelner Chat-Widget-Fund soll niemanden dauerhaft aussperren.
-            \KLXM\Upkeep\IntrusionPrevention::blockIpManually($ip, '1h', $reason);
-        } catch (\Throwable $e) {
-            rex_logger::logException($e);
-        }
+        $closing = $this->combinedAttackStrikes() >= self::ATTACK_STRIKES_BEFORE_CLOSING;
+        UpkeepBridge::report($type, $closing ? 'high' : 'medium', $reason . ($closing ? ' (wiederholt, Unterhaltung beendet)' : ''));
     }
 
     private function containsCodeInjectionAttempt(string $message): bool
@@ -5024,10 +5042,12 @@ class ChatQueryService
 
         rex_logger::logError(
             E_USER_NOTICE,
-            'AiChat: Blockierte Spam-/Werbeanfrage (IP ' . rex_server('REMOTE_ADDR', 'string', '?') . ', Strike ' . $strikes . '): ' . mb_substr(trim($message), 0, 200),
+            'AiChat: Blockierte Spam-/Werbeanfrage (IP ' . (UpkeepBridge::clientIp() ?: '?') . ', Strike ' . $strikes . '): ' . mb_substr(trim($message), 0, 200),
             __FILE__,
             __LINE__,
         );
+
+        UpkeepBridge::report('spam', 'medium', 'AI Chat: Spam-/Werbeanfrage erkannt');
 
         return [
             'blocked' => true,
