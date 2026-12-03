@@ -184,6 +184,8 @@ rex_sql_table::get(rex::getTable('ai_chat_stats'))
     ->ensureIndex(new rex_sql_index('mode_scope_status', ['mode', 'scope', 'status']))
     ->ensureIndex(new rex_sql_index('normalized_query_created', ['normalized_query', 'created_at']))
     ->ensureIndex(new rex_sql_index('profile_id', ['profile_id']))
+    // Auswertungen nach Zeitraum und Status (Statistikseite, "Fragen ohne Antwort" je Monat)
+    ->ensureIndex(new rex_sql_index('status_created', ['status', 'created_at']))
     ->ensure();
 
 // Optionales Debug-Log fuer den RAG-Abruf (siehe TODO.md "Vollstaendiges Retrieval-Logging") -

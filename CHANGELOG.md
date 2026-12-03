@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.8.0] - 2026-12-03
+
+### Neu
+- **Bots vom Chat ausschließen** (Einstellungen › Zugriff, Sicherheits-Limits, Standard an): Anfragen ohne Browserkennung oder von bekannten Bots, Crawlern und Werkzeugen (Suchmaschinen- und KI-Crawler, Headless-Browser, curl, wget, Python …) bekommen eine leere Antwort – keine KI-Anfrage, keine Suche, kein Statistik-Eintrag. Angemeldete Backend-Nutzer und freigegebene Test-IPs sind ausgenommen.
+- **Gesperrte IPs** (einzeln oder als CIDR-Bereich, IPv4 und IPv6) und **gesperrte Browserkennungen** (Textstücke) für Crawler, die sich als normaler Browser ausgeben.
+
+### Verbessert
+- Die Anfragebremse zählt zusätzlich je IP über alle Sessions (3-fache Grenze). Clients ohne Cookies bekamen bisher bei jeder Anfrage eine neue Session und erreichten die Grenze nie.
+- Statistik-Tabelle: Index auf Status und Zeitpunkt für Auswertungen nach Zeitraum.
+
+### Behoben
+- **Indexierung per Cronjob**: Artikel mit Modulen, die `rex::getRequest()` nutzen, brachen im Cronjob mit „The request object is not available in cli“ ab und fehlten im Index. Beim Rendern steht jetzt ein Request auf die Artikel-URL bereit.
+- **Embeddings scheiterten an ungültigen Zeichen** („JSON encoding failed: Malformed UTF-8 characters“, z. B. aus PDF-Text): ungültige Bytes werden ersetzt statt den ganzen Text zu verwerfen (OpenAI-kompatibel, Gemini, Cloudflare).
+
 ## [2.7.1] - 2026-10-14
 
 ### Verbessert

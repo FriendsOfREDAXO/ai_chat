@@ -317,7 +317,7 @@ class CloudflareService implements AiServiceInterface
             },
         ]);
 
-        $json = json_encode($data);
+        $json = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
         if ($json === false) {
             throw new \Exception('JSON encoding failed: ' . json_last_error_msg());
         }
@@ -476,7 +476,7 @@ class CloudflareService implements AiServiceInterface
         $socket->addHeader('Authorization', 'Bearer ' . $this->apiToken);
         $socket->addHeader('Content-Type', 'application/json');
         
-        $json = json_encode($data);
+        $json = json_encode($data, JSON_INVALID_UTF8_SUBSTITUTE);
         if ($json === false) {
             throw new \Exception("JSON encoding failed: " . json_last_error_msg());
         }

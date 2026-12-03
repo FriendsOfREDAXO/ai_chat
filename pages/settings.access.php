@@ -90,6 +90,19 @@ $field->setNotice($addon->i18n('config_spam_badwords_notice'));
 $field->setAttribute('rows', '4');
 $field->setAttribute('placeholder', "seo-dienstleistung\nbacklink kaufen\ncasino bonus");
 
+$addBoolSelectField($form, 'bot_protection', $addon->i18n('config_bot_protection'), $addon->i18n('config_bot_protection_notice'), true);
+
+$field = $form->addTextAreaField('blocked_ips');
+$field->setLabel($addon->i18n('config_blocked_ips'));
+$field->setNotice($addon->i18n('config_blocked_ips_notice'));
+$field->setAttribute('rows', '3');
+$field->setAttribute('placeholder', "203.0.113.7\n198.51.100.0/24\n2001:db8::/32");
+
+$field = $form->addTextAreaField('blocked_user_agents');
+$field->setLabel($addon->i18n('config_blocked_user_agents'));
+$field->setNotice($addon->i18n('config_blocked_user_agents_notice'));
+$field->setAttribute('rows', '3');
+
 $form->addRawField('</div>');
 
 // Eigener Abschnitt statt Teil der Sichtbarkeits-Box: andere Zielgruppe
